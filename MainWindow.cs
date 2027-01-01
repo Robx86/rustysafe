@@ -107,11 +107,11 @@ partial class MainWindow : Window
             var b = NewButton(exists ? T("Open") : T("Remove from list"), false, () => { if (exists) ShowUnlock(path, false); else { vaults.Remove(path); Save(); ShowList(); } });
             return Row(VaultName(path), exists ? Path.GetDirectoryName(path) : T("File not found"), b);
         }).ToArray()));
-        Footer(vaults.Count > 0 ? ExistingButton(T("Add an existing vault")) : null, NewButton(T("Create vault"), true, ShowCreate));
+        Footer(ExistingButton(vaults.Count > 0 ? T("Add an existing vault") : T("I already have a vault")), NewButton(T("Create vault"), true, ShowCreate));
         gear.Visibility = Visibility.Visible;
     }
 
-    // With no vault in the list, this option only shows on the create screen, for people who brought the file from another PC.
+    // For a vault file that came from a backup or another PC.
     Button ExistingButton(string text)
     {
         return NewButton(text, false, () =>
@@ -138,7 +138,7 @@ partial class MainWindow : Window
         var s1 = PasswordField(T("Password (at least 8 characters)"), "password"); var s2 = PasswordField(T("Repeat password"), "password2");
         t.Children.Add(Card(Row(T("Password"), null, s1), Row(T("Repeat password"), null, s2)));
         t.Children.Add(Note(T("Use at least 8 characters.")));
-        Footer(vaults.Count == 0 ? ExistingButton(T("I already have a vault")) : null, BackButton(T("Back"), ShowList), Default(NewButton(T("Create"), true, () =>
+        Footer(null, BackButton(T("Back"), ShowList), Default(NewButton(T("Create"), true, () =>
         {
             string n = name.Text.Trim(); int mb = ValueOf(size) == 0 ? ToMegabytes(amount.Text, ValueOf(unit)) : ValueOf(size) * 1024;
             if (n == "" || n.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || n.EndsWith(".")) { Notify(T("Choose a name without symbols such as / : * ?"), true); return; }

@@ -56,7 +56,7 @@ Windows asks for permission the first time you create or open a vault. The permi
 
 Closing the window while a vault is open keeps Rusty Safe beside the clock, unless you set it to lock and quit. Double-click its icon to bring it back, or right-click it to lock.
 
-If you have a vault file from another PC, choose **Create vault** and then **I already have a vault**. If your list already has a vault, choose **Add an existing vault**.
+If you have a vault file from a backup or another PC, choose **I already have a vault** on the first screen. Once your list has a vault, the button is called **Add an existing vault**.
 
 ## What it protects, and what it does not
 
@@ -131,7 +131,7 @@ It covers wrong and changed passwords, the recovery key, files in use, a killed 
 
 ## What has been tested
 
-On Windows 11 Pro, build 26100, x64. Version 0.2.1 only renames files, code and settings from Portuguese to English. The store, screen lock, shutdown and simulated sleep rows, and the memory figures, were measured on 0.2.0 and not repeated.
+On Windows 11 Pro, build 26100, x64. Later versions renamed files, code and settings from Portuguese to English and moved one button. The store, screen lock, shutdown and simulated sleep rows, and the memory figures, were measured on 0.2.0 and not repeated.
 
 | Check | Result |
 |---|---|

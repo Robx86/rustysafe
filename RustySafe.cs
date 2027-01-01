@@ -18,7 +18,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Rusty Safe")]
 [assembly: AssemblyProduct("Rusty Safe")]
 [assembly: AssemblyDescription(Setup.Signature)]
-[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.2.2.0")]
 
 // ---------------- channel between the window and the helper: one line per message, fields in base64 ----------------
 static class Channel
