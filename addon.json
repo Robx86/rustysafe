@@ -27,7 +27,7 @@
     }
   },
   "screenshots": [
-    "https://raw.githubusercontent.com/{REPO}/v{VERSION}/telas/readme-dark.png",
-    "https://raw.githubusercontent.com/{REPO}/v{VERSION}/telas/readme-light.png"
+    "https://raw.githubusercontent.com/{REPO}/v{VERSION}/screenshots/readme-dark.png",
+    "https://raw.githubusercontent.com/{REPO}/v{VERSION}/screenshots/readme-light.png"
   ]
 }

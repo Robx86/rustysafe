@@ -1,5 +1,5 @@
-// Rusty Safe: add-on do rustyfiles. Janela sem privilégios + ajudante elevado (o mesmo .exe) que só vive enquanto a janela existir.
-// ponytail: um cofre aberto por vez; para vários, manter uma lista de Ajudante.
+// Rusty Safe, an add-on for rustyfiles. A window without special rights plus an elevated helper (the same .exe) that lives only as long as the window.
+// Limit: one open vault at a time. More would need a list of Helper objects.
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -17,167 +17,167 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Rusty Safe")]
 [assembly: AssemblyProduct("Rusty Safe")]
-[assembly: AssemblyDescription(Instalacao.Marca)]
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyDescription(Setup.Signature)]
+[assembly: AssemblyVersion("0.2.1.0")]
 
-// ---------------- canal entre a janela e o ajudante: uma linha por mensagem, campos em base64 ----------------
-static class Canal
+// ---------------- channel between the window and the helper: one line per message, fields in base64 ----------------
+static class Channel
 {
-    public static string Juntar(params string[] c) { return string.Join(" ", c.Select(x => "." + Convert.ToBase64String(Encoding.UTF8.GetBytes(x ?? "")))); }
-    public static string[] Separar(string l) { return l.Split(' ').Select(x => Encoding.UTF8.GetString(Convert.FromBase64String(x.Substring(1)))).ToArray(); }
+    public static string Pack(params string[] c) { return string.Join(" ", c.Select(x => "." + Convert.ToBase64String(Encoding.UTF8.GetBytes(x ?? "")))); }
+    public static string[] Unpack(string l) { return l.Split(' ').Select(x => Encoding.UTF8.GetString(Convert.FromBase64String(x.Substring(1)))).ToArray(); }
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle h, out uint pid);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetNamedPipeClientProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle h, out uint pid);
     public static string Exe { get { return Process.GetCurrentProcess().MainModule.FileName; } }
 
-    // Lado elevado.
-    public static int Servir(string nome, uint pai)
+    // Elevated side.
+    public static int Serve(string name, uint parent)
     {
-        using (var p = new NamedPipeClientStream(".", nome, PipeDirection.InOut))
+        using (var p = new NamedPipeClientStream(".", name, PipeDirection.InOut))
         {
             p.Connect(15000);
             uint pid;
-            // Só obedece à janela que o iniciou, e só se ela for este mesmo programa.
-            if (!GetNamedPipeServerProcessId(p.SafePipeHandle, out pid) || pid != pai) return 2;
+            // Only obeys the window that started it, and only if that window is this same program.
+            if (!GetNamedPipeServerProcessId(p.SafePipeHandle, out pid) || pid != parent) return 2;
             if (!string.Equals(Process.GetProcessById((int)pid).MainModule.FileName, Exe, StringComparison.OrdinalIgnoreCase)) return 3;
             var r = new StreamReader(p); var w = new StreamWriter(p) { AutoFlush = true };
-            using (var m = new Motor())
+            using (var m = new Engine())
             {
                 try
                 {
                     string l;
                     while ((l = r.ReadLine()) != null)
                     {
-                        string resp;
-                        try { resp = Atender(m, Separar(l), s => w.WriteLine(Juntar("passo", s))); }
-                        catch (ErroCofre e) { resp = Juntar("erro", e.Message); }
-                        catch (Exception e) { resp = Juntar("erro", "Erro inesperado: " + e.Message); }
-                        w.WriteLine(resp);
+                        string reply;
+                        try { reply = Reply(m, Unpack(l), s => w.WriteLine(Pack("progress", s))); }
+                        catch (VaultException e) { reply = Pack("error", e.Message); }
+                        catch (Exception e) { reply = Pack("error", "Unexpected error: " + e.Message); }
+                        w.WriteLine(reply);
                     }
                 }
                 catch (IOException) { }
-                // A janela sumiu: tranca sem forçar e insiste, para não perder arquivos abertos.
-                while (m.Aberto) { try { if (m.Trancar(false)) break; } catch { } Thread.Sleep(5000); }
+                // The window is gone: lock without forcing and keep trying, so open files are not lost.
+                while (m.IsOpen) { try { if (m.Lock(false)) break; } catch { } Thread.Sleep(5000); }
             }
         }
         return 0;
     }
 
-    static string Atender(Motor m, string[] c, Action<string> passo)
+    static string Reply(Engine m, string[] c, Action<string> progress)
     {
         switch (c[0])
         {
-            case "criar": { string k = m.Criar(c[1], int.Parse(c[2]), c[3], c[4], passo); return Juntar("ok", m.Letra, k); }
-            case "abrir": m.Abrir(c[1], c[2], c[3] == "1", c[4]); return Juntar("ok", m.Letra);
-            case "trancar": return m.Trancar(c[1] == "1", c.Length > 2 ? int.Parse(c[2]) : 15000) ? Juntar("ok") : Juntar("em uso");
-            case "senha": m.TrocarSenha(c[1]); return Juntar("ok");
-            case "chave": return Juntar("ok", m.Chave());
+            case "create": { string k = m.Create(c[1], int.Parse(c[2]), c[3], c[4], progress); return Pack("ok", m.Letter, k); }
+            case "open": m.Open(c[1], c[2], c[3] == "1", c[4]); return Pack("ok", m.Letter);
+            case "lock": return m.Lock(c[1] == "1", c.Length > 2 ? int.Parse(c[2]) : 15000) ? Pack("ok") : Pack("in use");
+            case "password": m.ChangePassword(c[1]); return Pack("ok");
+            case "key": return Pack("ok", m.RecoveryKey());
         }
-        throw new ErroCofre("Pedido desconhecido.");
+        throw new VaultException("Unknown request.");
     }
 }
 
-// Lado da janela.
-class Ajudante : IDisposable
+// Window side.
+class Helper : IDisposable
 {
-    NamedPipeServerStream p; StreamReader r; StreamWriter w; Process proc;
-    public bool Vivo { get { return proc != null && !proc.HasExited; } }
+    NamedPipeServerStream p; StreamReader r; StreamWriter w; Process process;
+    public bool Alive { get { return process != null && !process.HasExited; } }
 
-    public Ajudante()
+    public Helper()
     {
-        string nome = "cofre-" + Guid.NewGuid().ToString("N");
+        string name = "rustysafe-" + Guid.NewGuid().ToString("N");
         var sec = new PipeSecurity();
         sec.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User, PipeAccessRights.FullControl, AccessControlType.Allow));
         sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.ReadWrite, AccessControlType.Allow));
-        p = new NamedPipeServerStream(nome, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, sec);
+        p = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, sec);
         try
         {
-            proc = Process.Start(new ProcessStartInfo(Canal.Exe, "--ajudante " + nome + " " + Process.GetCurrentProcess().Id) { UseShellExecute = true, Verb = "runas" });
+            process = Process.Start(new ProcessStartInfo(Channel.Exe, "--helper " + name + " " + Process.GetCurrentProcess().Id) { UseShellExecute = true, Verb = "runas" });
             var ar = p.BeginWaitForConnection(null, null);
-            if (!ar.AsyncWaitHandle.WaitOne(20000)) throw new ErroCofre(Idioma.T("O ajudante não respondeu."));
+            if (!ar.AsyncWaitHandle.WaitOne(20000)) throw new VaultException(Texts.T("The helper didn't respond."));
             p.EndWaitForConnection(ar);
             uint pid;
-            if (!Canal.GetNamedPipeClientProcessId(p.SafePipeHandle, out pid) || pid != proc.Id) throw new ErroCofre(Idioma.T("Conexão inesperada recusada."));
+            if (!Channel.GetNamedPipeClientProcessId(p.SafePipeHandle, out pid) || pid != process.Id) throw new VaultException(Texts.T("Unexpected connection refused."));
             r = new StreamReader(p); w = new StreamWriter(p) { AutoFlush = true };
         }
-        catch (Win32Exception e) { Dispose(); throw new ErroCofre(e.NativeErrorCode == 1223 ? Idioma.T("Sem a permissão do Windows o cofre não abre.") : e.Message); }
+        catch (Win32Exception e) { Dispose(); throw new VaultException(e.NativeErrorCode == 1223 ? Texts.T("The vault can't open without Windows permission.") : e.Message); }
         catch { Dispose(); throw; }
     }
 
-    public string[] Pedir(Action<string> passo, params string[] c)
+    public string[] Request(Action<string> progress, params string[] c)
     {
         lock (this)
         {
             try
             {
-                w.WriteLine(Canal.Juntar(c));
+                w.WriteLine(Channel.Pack(c));
                 while (true)
                 {
                     string l = r.ReadLine();
                     if (l == null) throw new IOException();
-                    var x = Canal.Separar(l);
-                    if (x[0] == "passo") { if (passo != null) passo(Idioma.Mensagem(x[1])); continue; }
-                    if (x[0] == "erro") throw new ErroCofre(Idioma.Mensagem(x[1]));
+                    var x = Channel.Unpack(l);
+                    if (x[0] == "progress") { if (progress != null) progress(Texts.Translate(x[1])); continue; }
+                    if (x[0] == "error") throw new VaultException(Texts.Translate(x[1]));
                     return x;
                 }
             }
-            catch (IOException) { throw new ErroCofre(Idioma.T("O ajudante foi encerrado. O Windows trancou o cofre.")); }
+            catch (IOException) { throw new VaultException(Texts.T("The helper was closed. Windows locked the vault.")); }
         }
     }
     public void Dispose() { try { if (p != null) p.Dispose(); } catch { } }
 }
 
-static class Programa
+static class Program
 {
     [STAThread]
     static int Main(string[] a)
     {
-        if (a.Length == 3 && a[0] == "--ajudante") return Canal.Servir(a[1], uint.Parse(a[2]));
-#if INSTALADOR
-        if (a.Length == 2 && a[0] == "--instalar-maquina") return Instalacao.Instalar(a[1] == "1");
-        var inst = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; new Janela().Show(); inst.Run(); return 0;
+        if (a.Length == 3 && a[0] == "--helper") return Channel.Serve(a[1], uint.Parse(a[2]));
+#if INSTALLER
+        if (a.Length == 2 && a[0] == "--install-machine") return Setup.Install(a[1] == "1");
+        var setupApp = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; new MainWindow().Show(); setupApp.Run(); return 0;
 #else
-        if (a.Length == 1 && a[0] == "--remover") return Instalacao.Remover();
-        if (a.Length == 1 && a[0] == "--remover-maquina") return Instalacao.RemoverMaquina();
-        // Estes nomes são os da época em que o programa se chamava Cofre: é por eles que o instalador fecha a versão antiga.
-        bool novo;
-        using (var mostrar = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\cofre-mostrar"))
-        using (var sair = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\cofre-sair"))
-        using (var unico = new Mutex(true, @"Local\cofre-unico", out novo))
+        if (a.Length == 1 && a[0] == "--remove") return Setup.Uninstall();
+        if (a.Length == 1 && a[0] == "--remove-machine") return Setup.UninstallElevated();
+        // This program was first called Cofre. These names are from then, so the installer can close that version.
+        bool first;
+        using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\cofre-mostrar"))
+        using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\cofre-sair"))
+        using (var single = new Mutex(true, @"Local\cofre-unico", out first))
         {
             if (a.Contains("--uninstall"))
             {
-                // Tranca e fecha a cópia aberta. Os cofres e a lista ficam: são do usuário.
-                if (!novo) { sair.Set(); try { unico.WaitOne(100000); } catch (AbandonedMutexException) { } }
+                // Locks and closes the running copy. Vaults and the list stay, because they belong to the user.
+                if (!first) { quit.Set(); try { single.WaitOne(100000); } catch (AbandonedMutexException) { } }
                 return 0;
             }
-            // A loja troca os arquivos sem fechar o programa: se a cópia aberta é de outra versão, pede o lugar dela.
-            string versao = @"Local\rustysafe-" + Assembly.GetExecutingAssembly().GetName().Version; Mutex igual; EventWaitHandle troca;
-            if (!novo && Mutex.TryOpenExisting(versao, out igual)) igual.Dispose();
-            else if (!novo && EventWaitHandle.TryOpenExisting(@"Local\rustysafe-trocar", out troca)) using (troca) { troca.Set(); try { novo = unico.WaitOne(4000); } catch (AbandonedMutexException) { novo = true; } }
-            if (!novo) { mostrar.Set(); return 0; }
-            var minha = new Mutex(false, versao); var trocar = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\rustysafe-trocar");
+            // The store replaces the files without closing the program. If the running copy is another version, ask it to give way.
+            string version = @"Local\rustysafe-" + Assembly.GetExecutingAssembly().GetName().Version; Mutex same; EventWaitHandle other;
+            if (!first && Mutex.TryOpenExisting(version, out same)) same.Dispose();
+            else if (!first && EventWaitHandle.TryOpenExisting(@"Local\rustysafe-replace", out other)) using (other) { other.Set(); try { first = single.WaitOne(4000); } catch (AbandonedMutexException) { first = true; } }
+            if (!first) { show.Set(); return 0; }
+            var mine = new Mutex(false, version); var replace = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\rustysafe-replace");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            var j = new Janela();
-            ThreadPool.RegisterWaitForSingleObject(mostrar, (s, t) => j.Dispatcher.BeginInvoke((Action)j.Trazer), null, -1, false);
-            ThreadPool.RegisterWaitForSingleObject(sair, (s, t) => j.Dispatcher.BeginInvoke((Action)j.Sair), null, -1, false);
-            ThreadPool.RegisterWaitForSingleObject(trocar, (s, t) => j.Dispatcher.BeginInvoke((Action)j.Trocar), null, -1, false);
+            var j = new MainWindow();
+            ThreadPool.RegisterWaitForSingleObject(show, (s, t) => j.Dispatcher.BeginInvoke((Action)j.BringUp), null, -1, false);
+            ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => j.Dispatcher.BeginInvoke((Action)j.Quit), null, -1, false);
+            ThreadPool.RegisterWaitForSingleObject(replace, (s, t) => j.Dispatcher.BeginInvoke((Action)j.GiveWay), null, -1, false);
             j.Show(); app.Run();
-            GC.KeepAlive(unico); GC.KeepAlive(minha);
+            GC.KeepAlive(single); GC.KeepAlive(mine);
             return 0;
         }
 #endif
     }
 
-    public static bool Aberto() { Mutex m; if (!Mutex.TryOpenExisting(@"Local\cofre-unico", out m)) return false; m.Dispose(); return true; }
-    // Pede à cópia aberta que tranque e saia. Nunca encerra o processo à força.
-    public static bool Fechar(int ms)
+    public static bool IsOpen() { Mutex m; if (!Mutex.TryOpenExisting(@"Local\cofre-unico", out m)) return false; m.Dispose(); return true; }
+    // Asks the running copy to lock and quit. Never kills the process.
+    public static bool CloseRunning(int ms)
     {
-        if (!Aberto()) return true;
-        using (var sair = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\cofre-sair"))
-        using (var unico = new Mutex(false, @"Local\cofre-unico"))
+        if (!IsOpen()) return true;
+        using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\cofre-sair"))
+        using (var single = new Mutex(false, @"Local\cofre-unico"))
         {
-            sair.Set(); bool livre; try { livre = unico.WaitOne(ms); } catch (AbandonedMutexException) { livre = true; }
-            if (livre) unico.ReleaseMutex(); return livre;
+            quit.Set(); bool free; try { free = single.WaitOne(ms); } catch (AbandonedMutexException) { free = true; }
+            if (free) single.ReleaseMutex(); return free;
         }
     }
 }

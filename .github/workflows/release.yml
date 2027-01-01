@@ -20,8 +20,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: ./compilar.ps1
-      - run: ./ficha.ps1 -Repo $env:GITHUB_REPOSITORY
+      - run: ./build.ps1
+      - run: ./addon-entry.ps1 -Repo $env:GITHUB_REPOSITORY
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -30,13 +30,13 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - run: ./compilar.ps1
+      - run: ./build.ps1
       - name: Catalogue entry (also checks that the tag is the version in RustySafe.cs)
-        run: ./ficha.ps1 -Repo $env:GITHUB_REPOSITORY -Tag $env:GITHUB_REF_NAME
+        run: ./addon-entry.ps1 -Repo $env:GITHUB_REPOSITORY -Tag $env:GITHUB_REF_NAME
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = $env:GITHUB_REF_NAME.TrimStart('v')
-          gh release create $env:GITHUB_REF_NAME --verify-tag --title "Rusty Safe $v" --notes "Built by this repository's workflow from $env:GITHUB_REF_NAME ($env:GITHUB_SHA)." "saida/rustysafe-$v-x64.zip" saida/RustySafe-Setup.exe saida/SHA256.txt rustysafe-256.png saida/addons-entry.json
+          gh release create $env:GITHUB_REF_NAME --verify-tag --title "Rusty Safe $v" --notes "Built by this repository's workflow from $env:GITHUB_REF_NAME ($env:GITHUB_SHA)." "dist/rustysafe-$v-x64.zip" dist/RustySafe-Setup.exe dist/SHA256.txt rustysafe-256.png dist/addons-entry.json
           if ($LASTEXITCODE -ne 0) { throw 'The release was not created' }

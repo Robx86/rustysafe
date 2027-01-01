@@ -6,11 +6,9 @@ Rusty Safe is a community add-on for [rustyfiles](https://github.com/gelenmedya/
 
 The encryption is Windows' own BitLocker (XTS-AES 256). Rusty Safe contains no cryptography of its own and makes no network requests.
 
-[Leia em português](LEIAME.md)
-
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="telas/readme-light.png">
-  <img src="telas/readme-dark.png" alt="Three Rusty Safe windows: creating a vault with a custom size, saving the recovery key, and the settings in the Windows style">
+  <source media="(prefers-color-scheme: light)" srcset="screenshots/readme-light.png">
+  <img src="screenshots/readme-dark.png" alt="Three Rusty Safe windows: creating a vault with a custom size, saving the recovery key, and the settings in the Windows style">
 </picture>
 
 > [!WARNING]
@@ -104,36 +102,36 @@ The disk stays attached only while the helper is alive. If the helper crashes, W
 
 | File | Contents |
 |---|---|
-| `Motor.cs` | Creates, opens and locks the encrypted disk |
+| `Engine.cs` | Creates, opens and locks the encrypted disk |
 | `RustySafe.cs` | Program start, helper process and the pipe |
-| `Janela.cs` | The window |
-| `Instalador.cs` | Setup and removal |
-| `Idioma.cs` | Texts in the five languages |
-| `Teste.cs` | Self-test for the engine |
+| `MainWindow.cs` | The window |
+| `Installer.cs` | Setup and removal |
+| `Texts.cs` | Texts in the five languages |
+| `SelfTest.cs` | Self-test for the engine |
 
 ## Build and test
 
 Rusty Safe builds with the C# compiler that ships with Windows. There is nothing to install.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\compilar.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-This writes `rustysafe.exe`, `RustySafe-Setup.exe`, `teste.exe` and the x64 ZIP to `saida`.
+This writes `rustysafe.exe`, `RustySafe-Setup.exe`, `selftest.exe` and the x64 ZIP to `dist`.
 
 The self-test creates a sample vault inside a folder you give it. Run it from an **administrator** PowerShell with an empty folder:
 
 ```powershell
 New-Item -ItemType Directory C:\vault-test
-.\saida\teste.exe C:\vault-test
-Get-Content C:\vault-test\resultado.txt -Encoding UTF8
+.\dist\selftest.exe C:\vault-test
+Get-Content C:\vault-test\result.txt -Encoding UTF8
 ```
 
 It covers wrong and changed passwords, the recovery key, files in use, a killed process and invalid files. It also checks that a known text cannot be found inside the locked vault file.
 
 ## What has been tested
 
-On Windows 11 Pro, build 26100, x64:
+On Windows 11 Pro, build 26100, x64. Version 0.2.1 only renames files, code and settings from Portuguese to English. The store, screen lock, shutdown and simulated sleep rows, and the memory figures, were measured on 0.2.0 and not repeated.
 
 | Check | Result |
 |---|---|

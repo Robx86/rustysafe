@@ -1,4 +1,4 @@
-# Gera rustysafe.ico (cadeado da fonte de icones do Windows sobre metal). So precisa rodar de novo para mudar o icone.
+# Makes rustysafe.ico (the lock from the Windows icon font on metal). Only needed again to change the icon.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $pngs = foreach ($n in 16, 32, 48, 256) {
@@ -9,15 +9,15 @@ $pngs = foreach ($n in 16, 32, 48, 256) {
     $p.AddArc($m, $m, $d, $d, 180, 90); $p.AddArc($m + $l - $d, $m, $d, $d, 270, 90)
     $p.AddArc($m + $l - $d, $m + $l - $d, $d, $d, 0, 90); $p.AddArc($m, $m + $l - $d, $d, $d, 90, 90); $p.CloseFigure()
     $r = New-Object Drawing.RectangleF 0, 0, $n, $n
-    $cor = { param($h) [Drawing.ColorTranslator]::FromHtml($h) }
-    $g.FillPath((New-Object Drawing.Drawing2D.LinearGradientBrush $r, (& $cor '#8A8A93'), (& $cor '#414148'), 90), $p)
+    $color = { param($h) [Drawing.ColorTranslator]::FromHtml($h) }
+    $g.FillPath((New-Object Drawing.Drawing2D.LinearGradientBrush $r, (& $color '#8A8A93'), (& $color '#414148'), 90), $p)
     $fmt = New-Object Drawing.StringFormat; $fmt.Alignment = 'Center'; $fmt.LineAlignment = 'Center'
     $f = New-Object Drawing.Font 'Segoe Fluent Icons', ($n * 0.5), ([Drawing.FontStyle]::Regular), ([Drawing.GraphicsUnit]::Pixel)
-    $g.DrawString([string][char]0xE72E, $f, (New-Object Drawing.SolidBrush (& $cor '#F4F4F6')), $r, $fmt)
+    $g.DrawString([string][char]0xE72E, $f, (New-Object Drawing.SolidBrush (& $color '#F4F4F6')), $r, $fmt)
     $g.Dispose(); $s = New-Object IO.MemoryStream
     if ($n -eq 256) { $b.Save($s, [Drawing.Imaging.ImageFormat]::Png) }
     else {
-        # Tamanhos pequenos em BMP: PNG neles nao e lido por tudo no Windows.
+        # Small sizes as BMP: not everything in Windows reads PNG at those sizes.
         $h = New-Object IO.BinaryWriter $s
         $h.Write([int]40); $h.Write([int]$n); $h.Write([int](2 * $n)); $h.Write([int16]1); $h.Write([int16]32); 1..6 | ForEach-Object { $h.Write([int]0) }
         for ($y = $n - 1; $y -ge 0; $y--) { for ($x = 0; $x -lt $n; $x++) { $h.Write([int]$b.GetPixel($x, $y).ToArgb()) } }
