@@ -1,4 +1,5 @@
-// Setup and removal. The window runs without special rights. Only the copy to Program Files runs elevated, and it takes no paths from outside.
+// Setup and removal. Only in RustySafe-Setup.exe and the copy it installs, never in the one from the rustyfiles store.
+// The window runs without special rights. Only the copy to Program Files runs elevated, and it takes no paths from outside.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -15,17 +16,29 @@ using Microsoft.Win32;
 static class Setup
 {
     const string App = "Rusty Safe", OldName = "Cofre", UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + App + "-rustyfiles";
-    public const string Signature = "BitLocker vault, community add-on for rustyfiles";   // tells our rustysafe.exe from other programs with that name
     static string T(string text, params object[] a) { return Texts.T(text, a); }
     static string Folder(Environment.SpecialFolder f) { return Environment.GetFolderPath(f); }
     // Program Files: only an administrator can write there. That matters because Rusty Safe asks for administrator permission when it opens a vault.
     public static readonly string Dir = Path.Combine(Folder(Environment.SpecialFolder.ProgramFiles), App), Target = Path.Combine(Dir, "rustysafe.exe");
     static readonly string StartLink = Path.Combine(Folder(Environment.SpecialFolder.CommonPrograms), App + ".lnk"), DesktopLink = Path.Combine(Folder(Environment.SpecialFolder.CommonDesktopDirectory), App + ".lnk");
 
+    public static bool IsOpen() { Mutex m; if (!Mutex.TryOpenExisting(@"Local\cofre-unico", out m)) return false; m.Dispose(); return true; }
+    // Asks the running copy to lock and quit. Never kills the process.
+    public static bool CloseRunning(int ms)
+    {
+        if (!IsOpen()) return true;
+        using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\cofre-sair"))
+        using (var single = new Mutex(false, @"Local\cofre-unico"))
+        {
+            quit.Set(); bool free; try { free = single.WaitOne(ms); } catch (AbandonedMutexException) { free = true; }
+            if (free) single.ReleaseMutex(); return free;
+        }
+    }
+
     // Side without special rights: closes Rusty Safe (locking it) and asks for permission.
     public static void RunElevated(string args)
     {
-        if (!Program.CloseRunning(25000)) throw new VaultException(T("Rusty Safe is in use and couldn't be locked. Close its files and try again."));
+        if (!CloseRunning(25000)) throw new VaultException(T("Rusty Safe is in use and couldn't be locked. Close its files and try again."));
         int r;
         try { using (var p = Process.Start(new ProcessStartInfo(Channel.Exe, args) { UseShellExecute = true, Verb = "runas" })) { p.WaitForExit(); r = p.ExitCode; } }
         catch (Win32Exception e) { throw new VaultException(e.NativeErrorCode == 1223 ? T("Without Windows permission, nothing was changed.") : e.Message); }
@@ -39,7 +52,7 @@ static class Setup
     {
         byte[] data;
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("rustysafe.exe")) { if (s == null) return 3; using (var m = new MemoryStream()) { s.CopyTo(m); data = m.ToArray(); } }
-        if (File.Exists(Target) && FileVersionInfo.GetVersionInfo(Target).Comments != Signature) return 5;
+        if (File.Exists(Target) && FileVersionInfo.GetVersionInfo(Target).Comments != Program.Signature) return 5;
         Directory.CreateDirectory(Dir);
         string newFile = Target + ".new"; File.WriteAllBytes(newFile, data);
         using (var h = SHA256.Create()) if (!h.ComputeHash(data).SequenceEqual(h.ComputeHash(File.ReadAllBytes(newFile)))) { File.Delete(newFile); return 4; }
@@ -110,7 +123,7 @@ partial class MainWindow
     bool desktop;
     void ShowInstall(string focus)
     {
-        bool update = File.Exists(Setup.Target), running = Program.IsOpen();
+        bool update = File.Exists(Setup.Target), running = Setup.IsOpen();
         var t = NewScreen(LockIcon, false, update ? T("Update Rusty Safe") : T("Install Rusty Safe"), T("Choose the look. You can change it later in Settings."));
         Action<string> rebuild = f => Dispatcher.BeginInvoke((Action)(() => { ApplyLook(); ShowInstall(f); }));
         var style = OptionList(T("Window style"), "style", new[] { "mac", "windows" }, new[] { "Mac", "Windows" }, () => rebuild("style")); var language = LanguageList(() => rebuild("language"));

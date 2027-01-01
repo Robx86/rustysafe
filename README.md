@@ -98,6 +98,8 @@ You do not need Rusty Safe to open a vault: double-click the `.vhdx` file and Wi
 
 They talk through a named pipe with a random name. Each side checks the other's process ID, and the helper also checks that the window is the same program. The password travels through that pipe and never appears on a command line.
 
+The `rustysafe.exe` in the store ZIP is built without `Installer.cs`, so it has no code to install or remove programs. `RustySafe-Setup.exe` installs the same program built with it, so that **Installed apps** can remove it.
+
 The disk stays attached only while the helper is alive. If the helper crashes, Windows detaches the disk and the vault needs its password again.
 
 | File | Contents |
@@ -105,7 +107,7 @@ The disk stays attached only while the helper is alive. If the helper crashes, W
 | `Engine.cs` | Creates, opens and locks the encrypted disk |
 | `RustySafe.cs` | Program start, helper process and the pipe |
 | `MainWindow.cs` | The window |
-| `Installer.cs` | Setup and removal |
+| `Installer.cs` | Setup and removal. Not part of the store ZIP |
 | `Texts.cs` | Texts in the five languages |
 | `SelfTest.cs` | Self-test for the engine |
 
@@ -131,7 +133,7 @@ It covers wrong and changed passwords, the recovery key, files in use, a killed 
 
 ## What has been tested
 
-On Windows 11 Pro, build 26100, x64. Later versions renamed files, code and settings from Portuguese to English and moved one button. The store, screen lock, shutdown and simulated sleep rows, and the memory figures, were measured on 0.2.0 and not repeated.
+On Windows 11 Pro, build 26100, x64. Later versions renamed files, code and settings from Portuguese to English and moved one button. Since 0.2.3 the setup and removal code is no longer in the store ZIP. That code itself did not change, and installing and removing were not repeated on 0.2.3. The engine did not change either, and its self-test was last run on 0.2.1. The store, screen lock, shutdown and simulated sleep rows, and the memory figures, were measured on 0.2.0 and not repeated.
 
 | Check | Result |
 |---|---|

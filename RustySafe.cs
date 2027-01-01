@@ -17,8 +17,10 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Rusty Safe")]
 [assembly: AssemblyProduct("Rusty Safe")]
-[assembly: AssemblyDescription(Setup.Signature)]
-[assembly: AssemblyVersion("0.2.2.0")]
+[assembly: AssemblyDescription(Program.Signature)]
+[assembly: AssemblyCompany("Robx86")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Rusty Safe contributors. MIT licence.")]
+[assembly: AssemblyVersion("0.2.3.0")]
 
 // ---------------- channel between the window and the helper: one line per message, fields in base64 ----------------
 static class Channel
@@ -128,6 +130,7 @@ class Helper : IDisposable
 
 static class Program
 {
+    public const string Signature = "BitLocker vault, community add-on for rustyfiles";   // tells our rustysafe.exe from other programs with that name
     [STAThread]
     static int Main(string[] a)
     {
@@ -136,8 +139,10 @@ static class Program
         if (a.Length == 2 && a[0] == "--install-machine") return Setup.Install(a[1] == "1");
         var setupApp = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; new MainWindow().Show(); setupApp.Run(); return 0;
 #else
+#if INSTALLED
         if (a.Length == 1 && a[0] == "--remove") return Setup.Uninstall();
         if (a.Length == 1 && a[0] == "--remove-machine") return Setup.UninstallElevated();
+#endif
         // This program was first called Cofre. These names are from then, so the installer can close that version.
         bool first;
         using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\cofre-mostrar"))
@@ -166,18 +171,5 @@ static class Program
             return 0;
         }
 #endif
-    }
-
-    public static bool IsOpen() { Mutex m; if (!Mutex.TryOpenExisting(@"Local\cofre-unico", out m)) return false; m.Dispose(); return true; }
-    // Asks the running copy to lock and quit. Never kills the process.
-    public static bool CloseRunning(int ms)
-    {
-        if (!IsOpen()) return true;
-        using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\cofre-sair"))
-        using (var single = new Mutex(false, @"Local\cofre-unico"))
-        {
-            quit.Set(); bool free; try { free = single.WaitOne(ms); } catch (AbandonedMutexException) { free = true; }
-            if (free) single.ReleaseMutex(); return free;
-        }
     }
 }
